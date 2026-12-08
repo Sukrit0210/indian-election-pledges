@@ -1,0 +1,9 @@
+{
+  "inputs": "d3a6a1ff900b1ea3cc0385c871ccd64a98c5d2311db3d6016de2e99f238378b0",
+  "seed": 42,
+  "fold": "lopo_DMK/B",
+  "epochs": 5,
+  "threshold": 0.65,
+  "predictions": 918,
+  "sha256": "e77a6575e7cd1cb1639ee5b5aaf4c5277cdc24113b5f8971e11b3a3aa70d8af7"
+}

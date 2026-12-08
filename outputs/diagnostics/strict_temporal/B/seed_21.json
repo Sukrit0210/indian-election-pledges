@@ -1,0 +1,9 @@
+{
+  "inputs": "5899a883878ef74b78cfca9e14874beee0664cb25cabe53f0438f421d89498be",
+  "seed": 21,
+  "fold": "strict_temporal/B",
+  "epochs": 5,
+  "threshold": 0.65,
+  "predictions": 1793,
+  "sha256": "f7bac9d55e7985f0cef4f98fa314dc376ba27c1427c580e07b32ff5cb207677b"
+}

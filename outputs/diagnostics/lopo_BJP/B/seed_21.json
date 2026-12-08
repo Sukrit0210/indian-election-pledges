@@ -1,0 +1,9 @@
+{
+  "inputs": "65dc65edca5c68edfda78da8621f7cb8d770ed73daa25323f478027a188052ef",
+  "seed": 21,
+  "fold": "lopo_BJP/B",
+  "epochs": 5,
+  "threshold": 0.65,
+  "predictions": 950,
+  "sha256": "45ad307eff14c2bf81936c54a55da7b817f4dc86494eac805c6a0e657987554f"
+}

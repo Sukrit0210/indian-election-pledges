@@ -23,6 +23,9 @@ STEPS = [
     "13_compare_baselines.py",
     "15_build_evaluation.py",
     "16_evaluate_splits.py",
+    "17_prepare_diagnostics.py",
+    "18_train_seeds.py",
+    "19_explain_results.py",
 ]
 STEP_ARGUMENTS = {
     "14_training_ablation.py": ("--variant", "mixed_revisions"),
@@ -74,7 +77,7 @@ def project_python():
     return str(python)
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, epilog="Stages 14–15 build and evaluate the temporal and leave-one-party-out datasets.")
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Stages 16–18 prepare the panels, compare training conditions and export the guide.")
     parser.add_argument(
         "--passages",
         type=Path,
@@ -98,6 +101,8 @@ def main():
 
         print(f"Running {script}", flush=True)
         subprocess.run(command, cwd=ROOT, check=True)
+    if args.stop == len(STEPS):
+        print("Pledge evaluation complete. Open outputs/diagnostics/RESULTS.md", flush=True)
 
 
 if __name__ == "__main__":

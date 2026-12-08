@@ -1,0 +1,9 @@
+{
+  "inputs": "bbc0fd6f078b8ff20c8cd9f21f4e6861d42d3234780154f0a161e08f99954b51",
+  "seed": 99,
+  "fold": "lopo_AIADMK/C",
+  "epochs": 5,
+  "threshold": 0.65,
+  "predictions": 644,
+  "sha256": "5f56382af1999850ad13724cf1392643e099b34da20d8528ad114ce808a393e4"
+}

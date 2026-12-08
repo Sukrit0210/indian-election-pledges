@@ -1,0 +1,9 @@
+{
+  "inputs": "64f21b871d66135f8df9327bbcb1e935a0409857e484b03d6bf394d4fec250c8",
+  "seed": 21,
+  "fold": "lopo_CPIM/C",
+  "epochs": 5,
+  "threshold": 0.65,
+  "predictions": 815,
+  "sha256": "a68c0c7448d9301d4265bb32e31bf7cabccfc337e9b13c0df6adbd785e2b2da2"
+}

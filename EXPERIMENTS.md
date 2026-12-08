@@ -1,70 +1,124 @@
-# Follow-up experiments
+# Reproducing the pledge experiments
 
-Set up the project with the [README instructions](README.md#scripts). The default launcher includes both sets of follow-up experiments. From saved stage 10 outputs, use `py -3.14 run_all.py --start 11 --stop 13` to run the original reranker and baseline comparisons. With those outputs already present, use `py -3.14 run_all.py --start 14` for the expanded evaluation.
+[Overview](README.md) · [Report](REPORT.md) · [Generated results](outputs/diagnostics/RESULTS.md) · [References](REFERENCES.md)
 
-## Audit the saved run
+## Choose a starting point
 
-```bash
-python src/11_audit_pilot.py
-```
+To inspect the completed study without training, open the generated results above. The [temporal comparison](outputs/diagnostics/temporal_methods.csv) gives the main scores. The [prediction table](outputs/diagnostics/temporal_method_predictions.csv) gives the text, source information and decisions behind them.
 
-This reads the archived model outputs and writes threshold counts, confusion counts, extraction and detector counts, and a source-linked spot-check form to `outputs/pilot_audit/`. The threshold grid is descriptive. Use a prespecified threshold or choose it on development examples in a future evaluation.
+### Fresh checkout
 
-## Check retrieval and reranking
-
-```bash
-python run_all.py --stop 3
-python src/12_retrieval_checks.py
-```
-
-The script compares BM25, dense retrieval, reciprocal rank fusion and a frozen MS MARCO MiniLM reranker on the top 20 hybrid candidates. The pledge filter is applied to the later query. The earlier search pool stays fixed. A dropped query counts as a miss. Add `--skip-reranker` for the three first-stage scores.
-
-The evaluation files cover two different checks. The seven exploratory predecessor judgments are subjective review cases. The 14 exact-text controls are mechanically matched same-party 2019–2024 repeats of at least 12 normalized words. Normalization ignores case and punctuation and removes numeric grouping commas. These controls test recovery of identical wording. They are not verified pledge annotations. The additional 40 later statements were selected across all five parties with 2024 coverage, before consulting detector predictions. The sample uses systematic spacing by source ID after deduplicating normalized text for each party and excluding the pilot and exact repeats. Their candidate pool is exported for future review. Those 40 statements have no relevance labels.
-
-## Compare relation models
-
-```bash
-python src/13_compare_baselines.py --method nli
-python src/13_compare_baselines.py --method both
-```
-
-The second command scores both frozen baselines. To compare them against the screened and mixed-revision MiniLM checkpoints after training, run `py -3.14 run_all.py --start 13 --stop 13`. The script compares the archived rules and cross-encoder with a frozen DeBERTa NLI model and a zero-shot Qwen prompt with greedy decoding and a limit of eight generated tokens. DeBERTa scores the three relation descriptions as entailment hypotheses. Qwen receives the same definitions and returns one label. Invalid replies count as abstentions. Both use the same text pairs. The code records the output label, coverage, macro-F1, revision precision and recall, and raw confusion counts. Each model also scores 16 controlled comparisons. The controls test known changes to examples constructed for this purpose. See [controlled pairs](data/review/controlled_pairs.csv).
-
-The model revisions are `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli@0e2603d5d3d3ef9b2910814b34eebe1a2101da65` and `Qwen/Qwen2.5-1.5B-Instruct@989aa79`. The complete model IDs and checksums for the original pipeline are in [models.json](data/models.json).
-
-## Test the effect of training data
-
-```bash
-python run_all.py --stop 6
-python src/14_training_ablation.py --mine-only
-python src/14_training_ablation.py --variant all
-python src/13_compare_baselines.py --method both --checkpoint legacy=.cache/legacy_edits --checkpoint safe=.cache/safe_quantities --checkpoint historical=.cache/safe_plus_historical --checkpoint mixed=.cache/mixed_revisions
-```
-
-All four variants reuse the original PyTorch trainer and initialize from the same pinned checkpoint. `legacy_edits` uses the original weak and synthetic labeling scheme on the guarded historical split. `safe_quantities` keeps the original synthetic quantity strategy with calendar years and decimal amounts excluded and removes earlier rule-labeled revisions. `safe_plus_historical` adds naturally occurring historical text pairs where an aligned amount, age, deadline, or legal action differs under a conservative pattern rule. Each candidate includes the original text and PDF page for both sides. These remain weak labels. `mixed_revisions` adds controlled phrase edits for beneficiaries, scope, deadlines, and policy instruments. The trainer screens the candidate pairs against both sides of the pilot, test, and control examples by statement ID, normalized text, and close wording. Its audit files record the exclusions.
-
-The saved follow-up run includes the retrieval reranker, the mixed-revision variant, and the frozen baselines. See the [report](REPORT.md#follow-up-experiments) for the results and the [comparison table](outputs/baseline_comparison/metrics.csv) for the full set of model scores.
-
-## Run the expanded evaluation
-
-From the project folder in PowerShell, run both new stages:
+Use 64-bit Python 3.14 on Windows with an NVIDIA GPU and a compatible driver. The launcher creates `.venv314`, installs PyTorch 2.10.0 with CUDA 12.6 and the [requirements](requirements.txt), and checks CUDA during setup. Allow network access for packages and model weights. Close output CSVs in Excel before running. Open PowerShell in the repository root.
 
 ```powershell
-py -3.14 run_all.py --start 14
+py -3.14 run_all.py --passages ".\reference\data\master_passages.csv"
 ```
 
-To check the generated datasets before training, run stage 14 on its own:
+The [archived input](reference/data/master_passages.csv) matched the working input byte for byte in the reported run. Stage 1 copies the input into `data/processed/` and builds the statements. To use a new extraction, point `--passages` at the sentiment project’s master CSV instead. Changes in text or IDs can invalidate the saved review links and comparisons.
+
+### Existing workspace
+
+If `data/processed/master_passages.csv` already exists, run `run_all.py` from VS Code with Python 3.14 selected, or use the first command below. Choose **one** command for the work you need.
 
 ```powershell
-py -3.14 run_all.py --start 14 --stop 14
+# All 18 stages
+py -3.14 run_all.py
+
+# New diagnostics with the earlier pipeline and all eight expanded folds in place
+py -3.14 run_all.py --start 16
+
+# Resume an interrupted five-seed comparison after stage 16
+py -3.14 run_all.py --start 17
+
+# Rebuild summaries, examples, plots and the generated guide from completed predictions
+py -3.14 run_all.py --start 18
 ```
 
-Review the [fold inventory](outputs/expanded_evaluation/folds.csv), [dataset counts](outputs/expanded_evaluation/dataset_counts.csv) and [temporal training mix](outputs/expanded_evaluation/temporal/training_mix.csv). The [revision candidate table](outputs/expanded_evaluation/revision_candidates.csv) contains uncertain examples with text spans. Then fit the eight models:
+Stages 16–18 depend on local files. For stage 16 retain the processed master and quasi-sentence CSVs, the cached statement vectors, the earlier outputs and the review files. Stage 17 needs the prepared folds and model files or network access. Stage 18 needs the processed statements, the earlier tables and the completed diagnostic inputs and predictions. A fresh checkout excludes the working cache and generated `data/processed/` directory.
+
+Stage 18 leaves the four repository documents unchanged. Its generated guide is [outputs/diagnostics/RESULTS.md](outputs/diagnostics/RESULTS.md). The final launcher message is `Pledge evaluation complete. Open outputs/diagnostics/RESULTS.md`.
+
+## Launcher stages
+
+`--start` and `--stop` are inclusive positions in [run_all.py](run_all.py). Script numbers diverge after stage 10. For example, `--start 14 --stop 14` builds the eight original evaluation datasets without training them. `--start 15 --stop 15` runs the original eight folds only. Omitting `--stop` continues through stage 18.
+
+| Stage | Script in `src/` | Purpose |
+|---:|---|---|
+| 1 | `01_build_quasi_sentences.py` | Split passages and verify each text against its source offsets. |
+| 2 | `02_encode_statements.py` | Cache dense MiniLM vectors. |
+| 3 | `03_detect_pledges.py` | Apply weak rules and fit the pledge detector. |
+| 4 | `04_classify_topics.py` | Assign policy categories with ManifestoBERTa. |
+| 5 | `05_forecast_topics.py` | Estimate topic shares and compare trend forecasts. |
+| 6 | `06_retrieve_pledges.py` | Retrieve candidates in each party’s previous manifesto. |
+| 7 | `07_train_cross_encoder.py` | Screen training pairs and fine-tune the original three-class MiniLM. |
+| 8 | `08_compare_pledges.py` | Score candidates, suggest evidence spans and select matches. |
+| 9 | `09_evaluate.py` | Score the pilot and test panels and review retrieval. |
+| 10 | `10_make_plots.py` | Export the original figures and source tables. |
+| 11 | `12_retrieval_checks.py` | Compare BM25, dense search, fusion and reranking. |
+| 12 | `14_training_ablation.py` | Train the earlier `mixed_revisions` variant. |
+| 13 | `13_compare_baselines.py` | Compare both earlier checkpoints with frozen NLI and Qwen. |
+| 14 | `15_build_evaluation.py` | Build temporal, strict temporal and six held-out-party folds. |
+| 15 | `16_evaluate_splits.py` | Train eight single-seed models and score the temporal baselines. |
+| 16 | `17_prepare_diagnostics.py` | Prepare matched data, controlled edits, rule holdouts, mining, search and forecast checks. |
+| 17 | `18_train_seeds.py` | Fit or reuse 85 MiniLM runs and score two frozen temporal baselines. |
+| 18 | `19_explain_results.py` | Aggregate decisions and export examples, ten figures and the results guide. |
+
+The earlier `11_audit_pilot.py` is a separate audit. The saved TMC checkpoint marks the end of the original eight folds. The additional study continues after that checkpoint.
+
+## What changes between training conditions?
+
+The temporal experiment uses 1,363 training pairs for each condition, with 699 different, 349 same and 315 revised labels. The source identifiers, label sequence and training size are matched. A common exclusion mask applies before fitting.
+
+| Condition | Construction | Fits |
+|---|---|---:|
+| A | Numerical edits supply all revisions. Run on the temporal fold only. | 5 |
+| B | Retain the screened mixture of numerical and qualitative edits. | 40 |
+| C | Replace selected B examples with paired equivalent and changed wording. In the temporal fold, replace 123 same and 123 revised examples. | 40 |
+
+The main temporal fold has 3 conditions × 5 seeds = 15 fits. The strict temporal fold and six held-out parties add 7 × 2 × 5 = 70. Each fit starts from the base cross-encoder with a fresh three-class head, trains for five epochs using AdamW at `4e-5`, and uses a fixed 0.65 confidence threshold. Seeds are 1, 7, 21, 42 and 99. The experiment keeps all seeds. Qwen and DeBERTa are frozen and run once each on the temporal panels.
+
+A warning about a newly initialized classifier is expected when switching from one relevance score to three relation classes **before training**. If that warning appears while loading a saved three-class model for inference, check the checkpoint path and label dimensions before using the scores.
+
+[Fold inventory](outputs/expanded_evaluation/folds.csv) · [Earlier comparison](outputs/expanded_evaluation/comparison_metrics.csv) · [Matched training counts](outputs/diagnostics/training_design.csv) · [Screening checks](outputs/diagnostics/split_checks.csv) · [Model versions](data/models.json)
+
+## Verify a run and recover from interruption
+
+In the reported run, all 85 entries in [progress.csv](outputs/diagnostics/progress.csv) were complete. The corresponding files contained 96,865 prediction rows across repeated fits and panels. The frozen models have separate files and do not appear in that progress count. Predictions are retained instead of 85 weight checkpoints.
 
 ```powershell
-py -3.14 run_all.py --start 15
+Import-Csv .\outputs\diagnostics\progress.csv | Group-Object arm,status | Select-Object Name,Count
+Get-ChildItem .\outputs\diagnostics\temporal\deberta.*, .\outputs\diagnostics\temporal\qwen.*
+Get-ChildItem .\outputs\diagnostics\figures\*.png | Measure-Object
 ```
 
-Stage 15 runs the main temporal split, the strict temporal split, and six held-out-party folds. It also scores the main temporal panels with frozen Qwen and DeBERTa. MiniLM starts each fold with a new three-class classifier and trains it for five epochs. The run ends after saving the TMC checkpoint and writing the final tables. [Progress file](outputs/expanded_evaluation/run_progress.csv)
+Look for 5, 40 and 40 complete fits, one CSV and JSON for each frozen method, and ten PNG figures with matching SVGs. The [example prediction file](outputs/diagnostics/temporal/C/seed_1.csv) has a [metadata file](outputs/diagnostics/temporal/C/seed_1.json) recording the seed, input signature, epochs, threshold, row count and SHA-256 digest.
 
-Use the [comparison metrics](outputs/expanded_evaluation/comparison_metrics.csv) for full-panel and category-level results, the [detector summary](outputs/expanded_evaluation/detector_summary.csv) for agreement with weak pledge labels, and the [retrieval summary](outputs/expanded_evaluation/retrieval_summary.csv) for exact-text matches with and without the filter. In the comparison table, `macro_f1` is filled only when all three classes have reference support. `macro_f1_available_labels` averages over the listed `labels_scored`. See the [expanded results](REPORT.md#expanded-temporal-and-held-out-party-evaluation) for interpretation.
+If stage 17 stops, resume with `--start 17` after fixing the error. The code checks the saved digest and a signature covering relevant inputs, model settings and code. Changed inputs, including a change in file line endings, can invalidate cached results. If the source data changed, rebuild the dependent stages first. Starting at stage 18 only summarizes existing decisions.
+
+## Reading the output tables
+
+All paths in this table are relative to [outputs/diagnostics](outputs/diagnostics/).
+
+| Question | Files | How to read them |
+|---|---|---|
+| Which labels are available? | `weak_supervision.csv`, `rule_diagnostics.csv`, `detector_baselines.csv`, `held_rule_metrics.csv` | Check abstentions, positive-class precision and recall. A withheld rule supplies weak evaluation labels. |
+| What did the search find? | `retrieval_metrics.csv`, `retrieval_queries.csv`, `retrieval_examples.csv` | Compare hit rates at 1, 3, 5 and 10 and mean reciprocal rank. A blocked query scores zero. The 2,000 party-bootstrap draws use at most six parties. |
+| How many original revisions qualified? | `mined_counts.csv`, `mined_candidates.csv` | Inspect normalized repeats separately from typed numerical changes. Zero eligible revisions makes revision recall undefined. |
+| Where could similar wording cross the split? | `embedding_overlap.csv`, `temporal/semantic_flags.csv` | Cosine similarity of at least 0.90 flags extra candidates for inspection. These flags were retained in the fits. |
+| How do the six methods compare? | `temporal_methods.csv`, `temporal_method_runs.csv`, `temporal_method_predictions.csv` | Start with the dataset and its reference support. The digit rule can only say same or revised. |
+| Which edits are hard? | `temporal_triplets_by_seed.csv`, `contrast_examples.csv`, `paired_changes.csv` | A correct switch requires both the equivalent and the changed case to be right. Compare C minus B within the same seed. |
+| How sensitive are the results to the seed? | `metrics_by_seed.csv`, `metrics_summary.csv`, `behaviour_by_seed.csv`, `behaviour_summary.csv` | These top-level files describe B. A and C use the corresponding files inside `model_A/` and `model_C/`. Standard deviations summarize seeds. |
+| How does abstention affect coverage? | `threshold_curves.csv` | Compare answered divided by scored with correct divided by answered. The threshold sweep is descriptive. |
+| Which forecasts missed? | `forecast_holdouts.csv`, `forecast_examples.csv` | Check the training transitions for each target. Smaller TVD means closer distributions. |
+
+For a worked case, select a pair in [comparison examples](outputs/diagnostics/comparison_examples.csv), inspect its source text and page, then compare the seed decisions in the full prediction table. The [report](REPORT.md#worked-examples) explains examples of both success and failure.
+
+## Additional checks
+
+The following tests exercise the evaluation logic without training models. Run them from the project root after setting up the environment.
+
+```powershell
+.\.venv314\Scripts\python.exe -B -m unittest discover -s tests
+```
+
+For a future independent review, follow the [codebook](data/review/CODEBOOK.md) and inspect the input requirements in [09_evaluate.py](src/09_evaluate.py) before supplying `--independent-review` directly to that script. The results reported here use the existing language-model judgments. No new human labels or external evaluation datasets were added.

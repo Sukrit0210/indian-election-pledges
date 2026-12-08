@@ -1,0 +1,9 @@
+﻿fold,training,contrast_pairs,unique_sources,training_overlap,template_matches
+temporal,1363,1222,111,0,0
+strict_temporal,1309,1222,111,0,0
+lopo_AIADMK,1384,522,44,0,0
+lopo_BJP,1355,731,66,0,0
+lopo_CPIM,1357,613,51,0,0
+lopo_DMK,1358,724,66,0,0
+lopo_INC,1350,771,72,0,0
+lopo_TMC,1384,685,60,0,0

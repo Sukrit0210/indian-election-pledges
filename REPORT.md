@@ -1,146 +1,363 @@
-# Tracking and Forecasting Pledges in Indian Election Manifestos
+# What changes when a party repeats a pledge?
 
-## 1. Introduction
+**A study of retrieval, numerical shortcuts and policy revisions in Indian election manifestos**
 
-Parties often address the same issues in successive elections. Their commitments can stay the same or change in ways that matter, such as a change in the action, eligibility, or amount. This project uses text from my larger manifesto corpus to find related pledges, compare their wording, and check whether earlier elections help forecast the mix of pledge topics.
+[Repository overview](README.md) · [Reproduction guide](EXPERIMENTS.md) · [Sources and literature](REFERENCES.md) · [Generated results](outputs/diagnostics/RESULTS.md)
 
-## 2. Objectives
+## Summary
 
-1. Detect pledges using automatically assigned training labels.
-2. Retrieve earlier pledges from the same party and classify them as the same, revised, or different.
-3. Check whether the highlighted words show the change in a revised pledge.
-4. Compare simple forecasts of pledge topic shares on the 2024 election.
+The clearest result is a trade-off. Giving MiniLM paired examples of equivalent wording and meaningful changes increased its success rate on a new paired test from **20.2% to 46.8%**. The gain appeared in all five main temporal runs. On a separate set of earlier controls, revision recall fell from **56.0% to 26.7%**.
 
-## 3. Data Sources
+Money illustrates why both tests matter. The augmented model learned to accept many equivalent expressions. Yet it often accepted a genuinely different amount as well. On the money tests, it got both decisions right only **1.1%** of the time. On negation tests, it got both right **99.3%** of the time.
 
-The corpus contains 21 English Lok Sabha manifestos from BJP, Congress, CPI(M), AIADMK, DMK and TMC. It covers the 2009, 2014, 2019, and 2024 elections. BJP, Congress, and CPI(M) have all four editions. DMK and TMC start in 2014. AIADMK is represented through 2019. Existing English editions were required. [Source inventory](data/sources.csv) · [Edition notes](data/edition_notes.md)
+These are controlled tests of model behaviour. The available original-text evidence is much smaller. A language model marked three of 35 scored pairs as revisions. Automatic mining added no decisive quantity revisions. The study therefore supports conclusions about sensitivity to wording and training choices. It leaves generalization to real policy changes open.
 
-The passage table contains **848 OCR passages from five documents**. Four documents account for 840 of those passages. AIADMK 2014 contributes the remaining eight. Extraction counts document how much text depended on OCR. Word error rates require source transcriptions. The audit script exports a spot-check form with document links and page numbers. [OCR counts](reference/followup/ocr_passages_by_document.csv)
+## 1. Research questions
 
-## 4. Dataset Construction
+1. Can a classifier reproduce weak pledge labels when it encounters a later election or an unfamiliar rule construction?
+2. Can search recover an earlier commitment, and where does the complete pipeline lose relevant matches?
+3. Does a comparison model treat any changed digit as a policy revision? Can it recognize a material change when all digits stay fixed?
+4. Does training on pairs of equivalent and changed wording improve performance across seeds, election periods and parties?
+5. How well does the previous election’s distribution of pledge topics predict the next one?
 
-The master passage CSV is copied from the sentiment project and the completed run used byte-identical copies in both repositories. Splitting 9,572 passages produced 15,376 candidate quasi-sentences. Each keeps the source document ID, PDF page, parent passage ID, and character offsets. The 5–90 word interval flags unusual statement lengths for review. The statement dataset is generated at `data/processed/quasi_sentences.csv`. [Segmentation script](src/01_build_quasi_sentences.py)
+The first four questions concern language and measurement. The fifth is a secondary forecasting exercise. Determining whether a government delivered a promise would require separate evidence.
 
-## 5. Pledge Detection Method
+## 2. Corpus and units of analysis
 
-Rules identify future commitments and clear descriptions of the past, and abstain in uncertain cases. Train a logistic regression classifier using TF-IDF and frozen MiniLM embeddings on historical weak labels through 2019.
+The [source register](data/sources.csv) records edition URLs, file hashes, inclusion status and counts. The input is the same `master_passages.csv` used by the sentiment project. The local copies matched byte for byte. The sample retains the available text from each document, so longer manifestos contribute more statements.
 
-## 6. Policy Topics and Forecast Method
-
-Use ManifestoBERTa’s 56 policy categories. Compare repeating the previous election’s topic shares with extending the recent trend. Evaluate on 2024 topic shares estimated from detected pledges. Use the latest available shares to generate exploratory 2029 forecasts for the five parties with 2024 coverage.
-
-## 7. Retrieval and Comparison Method
-
-Search the same party’s previous manifesto with BM25 and MiniLM, then combine their ranks. Fine-tune a MiniLM cross-encoder in PyTorch on rule-labeled historical pairs and controlled edits. The model classifies the retrieved pairs as same, revised, different or unclear. Rules highlight quantities or edited phrases when a pair is classified as a revision.
-
-The comparison labels are **same** for a repeated commitment, **revised** for a material change to the earlier commitment, and **different** for separate commitments. The comparison stage can abstain with **unclear**. The trainer runs for five fixed epochs. It screens both statements in every candidate training pair against the pilot, test, and constructed control sets. It checks source IDs and normalized exact text. For text of at least five tokens it also flags a word-trigram Jaccard similarity of 0.80 or greater. [Comparison codebook](data/review/CODEBOOK.md) · [Training script](src/07_train_cross_encoder.py) · [Split checks](src/split_audit.py)
-
-## 8. Evaluation Method
-
-A targeted challenge measures whether earlier matches appear in the top five. A fixed set of language-model-reviewed pairs measures relation agreement and whether the highlighted text supports the claimed change.
-
-The full model names and pinned revisions are recorded in the checkpoint manifest. The relation model uses 0.65 as a working abstention cutoff. The retrospective threshold check below uses the saved test probabilities. [Checkpoints and file hashes](data/models.json)
-
-## 9. Pledge Detection Results
-
-The detector trained on 1,906 rule-labelled statements from elections through 2019. In 2024 the rules labelled 962 of 4,020 statements, and the detector agreed with 97.7% of those labels. The rules abstained on the other 3,058 statements. The percentage measures agreement on the subset with weak labels. Independent pledge judgements would be needed to estimate detector accuracy. [Rule agreement](outputs/pledges/agreement_with_2024_rules.json) · [Rule coverage](outputs/pledges/weak_coverage.csv)
-
-## 10. Retrieval Results
-
-The completed run searched for earlier matches for 7,625 later statements across 15 adjacent party-election transitions. It scored 38,125 top-five pairs. [Selected matches](outputs/comparison/best_matches.csv)
-
-The exploratory challenge contains 11 later statements, seven with an earlier reference match. The pledge filter admitted five of those seven. The following table counts a hit when the method ranks at least one earlier reference in its top five. The end-to-end system selected a correct earlier statement for two of the seven queries. [Retrieval results](outputs/figures/03_retrieval.csv) · [End-to-end outcomes](outputs/comparison/retrieval_challenge.csv)
-
-| Method | With pledge filter | Without pledge filter |
-|---|---:|---:|
-| BM25 | 3/7 | 5/7 |
-| Dense MiniLM | 4/7 | 6/7 |
-| Hybrid rank fusion | 4/7 | 6/7 |
-
-## 11. Pledge Comparison and Evidence Results
-
-The split check excluded **92 of 2,063** candidate pairs. The first matching check was a shared statement ID for 78 pairs, normalized exact text for two, and similar wording for 12. The trainer used the remaining **1,971 pairs** (820 same, 684 different, and 467 revised). All 467 revised training pairs came from controlled quantity edits. The final audit recorded zero matches under the implemented checks. [Split audit](outputs/comparison/training_pairs_split_audit.csv) · [Excluded pairs](outputs/comparison/training_pairs_excluded.csv) · [Retained training pairs](outputs/comparison/training_pairs.csv)
-
-The test file yielded 38 unique 2019–2024 pairs after deduplication. Three reference labels were unclear, leaving **35 scored pairs** (25 different, seven same, and three revised). A language model assigned the reference labels. [Test decisions](outputs/comparison/test_decisions.csv)
-
-| Method | Agreement with reference | Abstentions | Macro-F1 | Revision F1 |
-|---|---:|---:|---:|---:|
-| Always different | 25/35 | 0 | 0.278 | 0.000 |
-| Rule baseline | 21/35 | 13 | 0.473 | 0.000 |
-| Five-epoch MiniLM cross-encoder | 30/35 | 1 | 0.592 | 0.000 |
-
-At the 0.65 cutoff, the cross-encoder matched all 25 different pairs and five of seven same pairs. It missed **all three reference revisions**, predicting different for two and abstaining on one. Its sole revised prediction was a pair labelled same by the reference. On the 2014–2019 pilot panel it matched 32 of 37 determinate labels (macro-F1 0.710) and identified one of four reference revisions. Neither panel had a correctly labelled revision with matching evidence spans on both sides. [Test metrics](outputs/comparison/test_metrics.csv) · [Pilot metrics](outputs/comparison/pilot_metrics.csv) · [Evidence counts](outputs/comparison/evaluation.json)
-
-In a retrospective threshold check, 0.50 gave 31 matches, one correctly flagged revision, and no abstentions. The tested cutoffs of 0.60, 0.65, 0.70, 0.80, and 0.90 each gave 30 matches, zero correctly flagged revisions, and one abstention. The main results use the existing 0.65 setting. [Saved scores](outputs/comparison/panel_predictions.csv)
-
-![Current pledge relation results](outputs/figures/04_relations.png)
-
-The end-to-end system flagged 32 pairs as revised in 2024. Sixteen matched entries in the archived review and 16 await review. The archive marked seven of the 16 matched pairs as revisions. For four of those seven, the highlighted evidence supported the change. These counts apply to the subset covered by the archived review. [Revision audit](outputs/figures/05_revision_audit.csv)
-
-## 12. Topic Forecast Results
-
-Carrying forward the previous election's topic shares gave lower 2024 total variation distance than the fixed half-trend for all five evaluated parties. The mean distances were 0.186 for carrying forward the shares and 0.215 for the half-trend. The historical tuning selected a trend weight of zero, so the tuned forecast equals the carry-forward forecast. These scores measure error against topic shares estimated from detected pledges. The pipeline also exports exploratory 2029 estimates. [Forecast summary](outputs/pledges/forecast_summary.csv) · [Historical tuning](outputs/pledges/historical_tuning.csv)
-
-![Forecast error by party in the 2024 backtest](outputs/figures/06_forecast.png)
-
-## 13. Discussion
-
-Errors can arise at several steps. A relevant pledge can be filtered out before search, lost among the retrieved candidates, or assigned the wrong relationship. Even a correctly classified revision can have an incomplete highlight. The forecast measures a different outcome, the mix of policy topics among the pledges the system detected.
-
-### Follow-up experiments
-
-The reranker matched the hybrid method's top-five hit counts. Both recovered 6 of 7 exploratory matches without the pledge filter and 4 of 7 with it. Across the 14 exact-text controls, all four tested search methods recovered 14 without the filter and 13 with it. [Retrieval summary](outputs/retrieval_checks/summary.csv) · [Per-query results](outputs/retrieval_checks/per_query.csv)
-
-The mixed variant retained **1,883 training pairs** from 1,889 candidates. Its 419 revised pairs comprised 413 quantity edits, five scope edits, and one policy instrument edit. The historical mining step returned zero candidates. The split audit found zero remaining matches under its checks after excluding six pairs for similar wording. The mixed variant also changes the quantity rules and training pool, so the comparison does not isolate the effect of the six extra edits. [Training counts](outputs/training_ablation/training_counts.csv) · [Split audit](outputs/training_ablation/mixed_revisions_training_pairs_split_audit.csv) · [Historical candidates](outputs/training_ablation/historical_candidates.csv)
-
-| Method | Pilot macro-F1 (37 pairs) | Test macro-F1 (35 pairs) | Revisions identified out of 3 on test | Test pairs predicted revised | Control macro-F1 (16 pairs) |
-|---|---:|---:|---:|---:|---:|
-| Screened MiniLM | 0.710 | 0.592 | 0 | 1 | 0.515 |
-| Mixed-revision MiniLM | 0.835 | 0.586 | 0 | 0 | 0.457 |
-| Qwen | 0.661 | 0.560 | 1 | 8 | 0.390 |
-| DeBERTa | 0.340 | 0.313 | 2 | 16 | 0.186 |
-
-The mixed variant improved macro-F1 on the pilot panel. Its score was slightly lower on the test panel, where both MiniLM variants missed all three reference revisions. Qwen and DeBERTa found some revisions by assigning the revised label more often. On the constructed controls, Qwen found all six revisions while assigning the label to 14 of 16 pairs. [Model metrics](outputs/baseline_comparison/metrics.csv) · [Results by control category](outputs/baseline_comparison/control_results.csv)
-
-### Expanded temporal and held-out-party evaluation
-
-The main temporal split trains on eligible statements through 2019 and tests 2019 to 2024 pairs. The strict version trains through 2014 and evaluates the same test pairs. The six leave-one-party-out folds train separate detectors, TF-IDF vectorizers, and cross-encoders on eligible historical statements from the other parties. The eligibility check excludes evaluation IDs, normalized text, and wording over the trigram similarity threshold. The temporal MiniLM trained on 1,363 pairs, including 315 constructed revisions. Of the revised pairs, 245 changed beneficiary, scope, deadline, or obligation and 70 changed quantities. All eight folds finished and their fitted training audits show zero matches under the implemented checks. [Fold inventory](outputs/expanded_evaluation/folds.csv) · [Run status](outputs/expanded_evaluation/run_progress.csv) · [Temporal training mix](outputs/expanded_evaluation/temporal/training_mix.csv) · [Temporal training audit](outputs/expanded_evaluation/temporal/fitted_training_pairs_split_audit.csv)
-
-| Evaluation split | Pairs from original text | Weakly labelled pairs | Uncertain pairs | Constructed controls | Exact-text retrieval queries |
-|---|---:|---:|---:|---:|---:|
-| Temporal and strict temporal, shared test data | 275 | 66 | 209 | 250 | 14 |
-| Six held-out-party folds, pooled | 320 | 84 | 236 | 780 | 67 |
-
-The temporal MiniLM matched all 66 weak labels, and the held-out-party models matched 81 of 84. The rules assigned only `same` and `different` among the scored pairs, so these results do not measure recall on natural revisions. The audit also exported 51 possible changes across election transitions, including 17 for 2019 to 2024. Each retains its uncertain status and proposed text spans. A separate set of 60 queries has five exported retrieval candidates per query and no relevance judgments. [Dataset counts](outputs/expanded_evaluation/dataset_counts.csv) · [Candidate spans](outputs/expanded_evaluation/revision_candidates.csv) · [Unlabelled retrieval sample](outputs/expanded_evaluation/unlabelled_retrieval_sample.csv)
-
-| Split | Method | Controls | Macro-F1 | Constructed revisions identified |
+| Party | Election years | Passages | Candidate statements | Adjacent transitions |
 |---|---|---:|---:|---:|
-| Temporal | Screened MiniLM | 250 | 0.844 | 59/111 |
-| Temporal | Qwen | 250 | 0.497 | 37/111 |
-| Temporal | DeBERTa | 250 | 0.295 | 62/111 |
-| Strict temporal | Screened MiniLM | 250 | 0.800 | 49/111 |
-| Held-out parties, pooled | Screened MiniLM | 780 | 0.910 | 263/359 |
+| BJP | 2009, 2014, 2019, 2024 | 2,249 | 3,795 | 3 |
+| Congress | 2009, 2014, 2019, 2024 | 1,857 | 3,315 | 3 |
+| CPI(M) | 2009, 2014, 2019, 2024 | 2,193 | 3,005 | 3 |
+| AIADMK | 2009, 2014, 2019 | 718 | 1,296 | 2 |
+| DMK | 2014, 2019, 2024 | 975 | 1,635 | 2 |
+| TMC | 2014, 2019, 2024 | 1,580 | 2,330 | 2 |
+| **Total** | **21 English editions** | **9,572** | **15,376** | **15** |
 
-On the temporal controls, MiniLM identified 30/30 beneficiary edits, 19/30 deadline edits, 10/30 scope edits, and 0/21 obligation edits. The strict model matched the beneficiary, deadline and obligation counts, and found 0/30 scope edits. DeBERTa found slightly more revisions overall but assigned `revised` to 138 of 250 pairs. MiniLM assigned that label to 59 pairs, all of which were constructed revisions. These tests use controlled edits with different wording for training and evaluation. They measure behavior on the edit templates. [Comparison metrics and category breakdown](outputs/expanded_evaluation/comparison_metrics.csv)
+The file listed under AIADMK 2024 in one archive matched the DMK document by checksum. The project requires a verified English edition. The [edition notes](data/edition_notes.md) explain this exclusion and the checks applied to other sources. OCR supplied 848 passages, or 8.9% of the corpus. This measures exposure to OCR, leaving the transcription error rate unknown.
 
-The temporal detector agreed with 936 of 962 weak labels on the 4,020 statements from 2024. BM25, dense search, and rank fusion each retrieved all 14 temporal exact-text matches in their top five before applying the pledge filter. Each recovered 13 after filtering. The same methods each recovered 67 of 67 exact-text matches across the held-out-party folds before filtering and 49 after it. These matches are defined by normalized text, and support is uneven across parties. AIADMK has zero exact-text queries in this set. [Detector results](outputs/expanded_evaluation/detector_summary.csv) · [Exact-text retrieval results](outputs/expanded_evaluation/retrieval_summary.csv)
+[Sentence segmentation](src/01_build_quasi_sentences.py) uses pySBD and [clause rules](src/boundaries.py) to approximate a quasi-sentence, a short unit expressing one idea. The script flags lengths outside 5–90 words and skips certain short fragments and headings. A statement retains its parent passage, PDF page and character offsets. A fragment can still depend on adjacent text. The classifier reads only the selected statement or pair.
 
-## 14. Limitations
+### How to read the labels
 
-The original 35-pair relation test has three scored revisions using judgments from a language model. The expanded natural panels have zero revisions with decisive weak labels, so their agreement scores apply to repeated or different commitments. The expanded controlled panels test four revision types, and performance can depend on their wording. The split check can miss paraphrases even when it finds zero matches by ID, exact text, and the defined similarity threshold. The forecast has few election cycles per party, and OCR and missing English editions limit source coverage.
+| Evidence | How the label is obtained | What the result measures |
+|---|---|---|
+| Weak pledge labels | Explicit commitment, action, past-record and descriptive rules | Agreement where the rules decide |
+| Reviewed pairs | Prior language-model judgments on original statements | Agreement with a small, fallible reference |
+| Retrieved and mined pairs | Conservative rules applied to original wording | Behaviour on selected repetitions and distinct commitments |
+| Constructed controls and contrasts | A controlled transformation defines the expected answer | Sensitivity to a specified change |
 
-## 15. Future Improvements
+These panels overlap in source material. Their sizes cannot be added to obtain an independent test-set size. Page numbers attached to constructed examples identify the original statement only.
 
-A subsequent study should build an independently human-annotated benchmark of natural revisions and retrieval queries. Two readers would code the same held-out pairs using the source PDFs and the codebook, record the words that change the obligation, and resolve disagreements after recording their initial judgments. The study would report inter-annotator agreement and class counts, document any oversampling of likely revisions, and audit OCR and pledge detection against the corresponding source pages. These data would support a stronger estimate of how well the system finds and explains material changes across parties.
+## 3. Pledge detection
 
-## 16. Conclusion
+### Method
 
-In the saved challenge, filtering later statements reduced how often search recovered an earlier match. The original screened five-epoch model agreed with 30 of 35 test reference decisions and found zero of the three revisions at the working cutoff. The expanded model detected 59 of 111 constructed temporal revisions, with results ranging from all beneficiary edits to zero obligation edits. Its performance on natural revisions remains undetermined. The 2024 backtest favours carrying the previous election’s topic shares forward among the tested approaches. The 2029 values remain exploratory forecasts of model-assigned topic shares.
+Four positive rules look for a party committing to an action, a future passive action, an action bullet or an action under a parent commitment. Two negative rules look for a past record or a description. The rules abstain when they conflict, lack evidence, or encounter certain headings or attributions.
 
-## 17. References
+The original detector learned from 1,906 decisive historical examples through 2019. It concatenates unigram and bigram TF-IDF features with frozen 384-dimensional MiniLM sentence embeddings. A class-weighted logistic regression estimates the probability of a pledge. The decision cutoff is 0.5. The vectorizer learns vocabulary on training statements only. [Detector implementation](src/03_detect_pledges.py)
 
-- Fornaciari, T., Runeson, J., Hovy, D., Thomson, R., Naurin, E., and Adhikari, P. (2021). “We will Reduce Taxes” — Identifying Election Pledges with Language Models. *Findings of ACL-IJCNLP*, 3406–3419. This study supplies the closest precedent for pledge detection in Indian and Swedish manifestos. [ACL Anthology](https://aclanthology.org/2021.findings-acl.301/)
-- Thomson, R., Royed, T., Naurin, E., et al. (2017). The Fulfillment of Parties’ Election Pledges: A Comparative Study on the Impact of Power Sharing. *American Journal of Political Science*, 61(3), 527–542. This study supplies the comparative political-science background for defining election commitments. [Journal article](https://onlinelibrary.wiley.com/doi/10.1111/ajps.12313)
-- Manifesto Project. *Manifesto Coding Instructions*, fourth edition. The codebook supplies the quasi-sentence concept and standard policy categories used by ManifestoBERTa. [Coding handbook](https://manifestoproject.wzb.eu/information/documents?name=handbook_v4)
-- Shaar, S., Babulkov, N., Da San Martino, G., and Nakov, P. (2020). That is a Known Lie: Detecting Previously Fact-Checked Claims. *Proceedings of ACL*. Earlier-claim retrieval provides a methodological precedent for searching a collection for a prior statement. [ACL Anthology](https://aclanthology.org/2020.acl-main.332/)
-- Thakur, N., Reimers, N., Rücklé, A., Srivastava, A., and Gurevych, I. (2021). BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models. *NeurIPS Datasets and Benchmarks*. BEIR motivates comparing lexical, dense and reranking approaches on the same retrieval task. [Proceedings](https://datasets-benchmarks-proceedings.neurips.cc/paper_files/paper/2021/hash/65b9eea6e1cc6bb9f0cd2a47751a186f-Abstract-round2.html)
+Across all elections, rules decided 2,868 of 15,376 statements (18.7%). Forty triggered multiple votes, including five conflicts. The classifier assigned the pledge label to 9,215 statements overall and 2,686 in 2024. These are model outputs, not counts verified by readers. [Coverage](outputs/diagnostics/weak_supervision.csv) · [Rule-level counts](outputs/diagnostics/rule_diagnostics.csv)
+
+### Agreement in 2024
+
+Of 4,020 statements, 797 received a positive rule label, 165 received a negative label and 3,058 received neither. The table evaluates the same **962 decisive statements** for each method. Precision is the fraction of predicted pledges that the rules also call pledges. Recall is the fraction of rule-positive statements the detector finds.
+
+| Method | Pledge precision | Pledge recall | Macro-F1 | Agreements |
+|---|---:|---:|---:|---:|
+| Training majority, always pledge | 0.828 | 1.000 | 0.453 | 797/962 |
+| Commitment keywords | 0.997 | 0.863 | 0.836 | 851/962 |
+| Original detector | 0.991 | 0.981 | 0.961 | 940/962 |
+| Screened temporal detector | 0.990 | 0.977 | 0.954 | 936/962 |
+| Strict temporal detector | 0.984 | 0.981 | 0.949 | 934/962 |
+
+The keyword baseline rarely disagreed when it predicted a pledge, but it missed more positive cases. The original detector reached 97.7% agreement on the 23.9% of 2024 statements that the rules labelled. The remaining 76.1% have no reference here. [Baseline table](outputs/diagnostics/detector_baselines.csv)
+
+### What happens when entire rules are withheld?
+
+For each test, one positive and one negative rule were removed together. Training excluded historical examples that fired either rule, along with normalized repeats of test wording. Evaluation used 2024 statements with a single withheld vote. Two parent-commitment combinations lacked positive test cases and were left unscored.
+
+| Withheld positive / negative rule | Test size | Detector precision | Detector recall | Detector F1 | Keyword F1 |
+|---|---:|---:|---:|---:|---:|
+| Action bullet / description | 181 | 0.937 | 0.802 | 0.864 | 0.035 |
+| Action bullet / past record | 196 | 0.754 | 0.829 | 0.790 | 0.035 |
+| Passive action / description | 302 | 0.956 | 0.659 | 0.781 | 1.000 |
+| Passive action / past record | 317 | 0.869 | 0.944 | 0.905 | 0.996 |
+| Party action / description | 521 | 1.000 | 0.965 | 0.982 | 1.000 |
+| Party action / past record | 536 | 0.919 | 0.976 | 0.946 | 0.998 |
+
+The detector found 89 of 111 action bullets when tested against descriptions. The keyword baseline found two. Conversely, future auxiliaries made the passive-action test easy for keywords. Withheld-rule testing exposes this dependence on wording. The examples still come from automatic rules and overlap across tests, so the rows are not independent estimates of human accuracy.
+
+![F1 across six withheld-rule combinations](outputs/diagnostics/figures/10_rule_holdouts.png)
+
+[Held-out rules](outputs/diagnostics/held_rule_metrics.csv) · [Individual decisions](outputs/diagnostics/held_rule_examples.csv) · [Source examples](outputs/diagnostics/detector_examples.csv)
+
+## 4. Retrieval
+
+The query is a later statement. The search pool contains the same party’s entire preceding manifesto, including earlier statements the detector would reject. BM25 ranks lexical matches. Dense search ranks normalized MiniLM embeddings by their dot product. Rank fusion adds a dense contribution of `1 / (30 + rank)` and the analogous BM25 term when its score is positive. An earlier reranking experiment applies a pretrained MS MARCO cross-encoder to the top 20 fused candidates. [Search](src/lookup.py) · [Reranking](src/12_retrieval_checks.py)
+
+Hit@k counts a query once if a reference statement occurs among its first k candidates. Mean reciprocal rank (MRR) averages the reciprocal of the best reference rank. A filtered query contributes zero. The following figures use the full unfiltered pool.
+
+| Panel | Method | Hit@1 | Hit@3 | Hit@5 | Hit@10 | MRR |
+|---|---|---:|---:|---:|---:|---:|
+| 238 repetitions | BM25 | 0.983 | 0.996 | 0.996 | 0.996 | 0.990 |
+| 238 repetitions | Dense | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| 238 repetitions | Fusion | 0.992 | 1.000 | 1.000 | 1.000 | 0.996 |
+| 7 reviewed matches | BM25 | 0.429 | 0.571 | 0.714 | 0.857 | 0.535 |
+| 7 reviewed matches | Dense | 0.571 | 0.857 | 0.857 | 0.857 | 0.694 |
+| 7 reviewed matches | Fusion | 0.429 | 0.857 | 0.857 | 1.000 | 0.659 |
+
+Dense search recovered every normalized repetition at rank one. CPI(M) supplied 191 of the 238 queries. All three methods found every one of the 21 weak same-pledge queries at rank one. These easy, overlapping panels mainly test repeated wording. The stricter earlier exact-repeat panels used a 12-word minimum and contained 14 temporal or 67 pooled held-out-party queries.
+
+On the seven reviewed cases, the fused top-five result was 6/7. Its descriptive 95% bootstrap interval was 0.625–1.000. Resampling whole parties 2,000 times preserves within-party dependence, but these cases cover just four parties. The reranker also found 6/7 before filtering. With the held-out-party filter, fusion recovered 174/238 repetitions and 4/7 reviewed matches. Many repeated statements may be descriptive.
+
+**Where the original pipeline lost matches.** Eleven queries were reviewed. Four had no located predecessor. Of the remaining seven, the original detector blocked two, one fell outside the fused top five, and final selection missed two more. The pipeline selected the reference ID for 2/7. A correct ID alone does not establish the relation. Across all transitions, the original pipeline searched for 7,625 later statements and scored 38,125 top-five pairs.
+
+[Retrieval metrics and intervals](outputs/diagnostics/retrieval_metrics.csv) · [All ranks](outputs/diagnostics/retrieval_queries.csv) · [Original challenge](outputs/diagnostics/retrieval_examples.csv) · [Earlier retrieval checks](outputs/retrieval_checks/summary.csv)
+
+## 5. Comparing commitments
+
+### Labels and architecture
+
+The [codebook](data/review/CODEBOOK.md) distinguishes a repeated commitment (**same**), a material change to a recognizable commitment (**revised**) and separate or non-comparable commitments (**different**). A new three-class head replaces the single relevance output of the MS MARCO MiniLM cross-encoder. Joint encoding lets each token attend to the other statement. The model abstains with **unclear** when the maximum softmax score is below 0.65.
+
+PyTorch updates the classifier, pooler and final three encoder layers for five epochs. The other encoder layers stay frozen. Training uses AdamW with learning rate 0.00004, batches of 16, a 256-token pair limit, gradient clipping at 1.0 and weighted cross-entropy. The class weight is `N / (3 × class count)`. The 0.65 threshold and epoch count remain fixed. [Trainer](src/07_train_cross_encoder.py) · [Seed loop](src/18_train_seeds.py)
+
+### Training design
+
+The main temporal split trains through 2019 and evaluates later targets from 2024. The strict version stops training at 2014. Each of six held-out-party folds trains on other parties through 2019 and evaluates the held-out party across available years. The strict and main temporal tests share examples. The held-out-party experiment measures cross-party transfer and can involve earlier targets.
+
+| Configuration | How revision examples are constructed | Fits |
+|---|---|---:|
+| A · Numerical | 70 quantity edits and 245 numerical replacements for the qualitative changes | 5 |
+| B · Mixed | 70 quantity edits plus 245 changes to beneficiaries, scope, deadlines or obligations | 40 |
+| C · Paired contrasts | Replace 123 of B’s qualitative revisions and their 123 same counterparts with training-only contrasts | 40 |
+
+Counts describing the training examples apply to the main temporal split. All three conditions use 1,363 pairs there, comprising 699 different, 349 same and 315 revised. The order, labels and underlying source IDs match across arms within each fold. A runs on the main split. B and C run on all eight splits. Each uses seeds 1, 7, 21, 42 and 99. This yields **85 new fits**. The comparison changes wording and edit composition together, so it cannot isolate the effect of any one template.
+
+[Training composition](outputs/diagnostics/training_design.csv) · [Completed fits](outputs/diagnostics/progress.csv) · [Fold inventory](outputs/expanded_evaluation/folds.csv)
+
+### Overlap checks
+
+Both sides of training examples are screened by source ID, normalized text and word-trigram Jaccard similarity of at least 0.80 for texts of five or more tokens. A shared exclusion mask preserves matched training support. The experiment also checks that full normalized test qualifiers do not occur in training. Related phrases or semantic patterns can still recur.
+
+The additional embedding audit flagged **27/1,363 temporal training pairs** from 11 unique source statements at cosine similarity of at least 0.90 to a held-out source. For example, the 2019 and 2024 Congress passages about restoring university autonomy scored 0.952. These flags remain in the reported training sets. They measure possible overlap before synthetic editing. A stricter screen would retain 1,336 temporal pairs. No retraining after that extra removal is claimed.
+
+[Split checks](outputs/diagnostics/split_checks.csv) · [Embedding audit](outputs/diagnostics/embedding_overlap.csv) · [Flagged texts](outputs/diagnostics/temporal/semantic_flags.csv)
+
+## 6. Did the model learn a numerical shortcut?
+
+### Experimental test
+
+Starting from 111 held-out statements, the script builds 398 triplets using two evaluation templates for each of seven change types. Each triplet compares an anchor against itself, an equivalent version and a materially changed version. The qualifiers are synthetic. The resulting 1,194 pairs are joined by 28 pairs of distinct actions in the same predicted topic. This gives **1,222 pairs** with 796 same, 398 revised and 28 different labels. They reuse the same sources.
+
+A **correct switch** requires both the equivalent version to receive *same* and the changed version to receive *revised*. A model that always answers *same* can pass an identity check while failing every switch. A directional check separately asks whether the probability of *revised* increases on the material edit. A higher score can still fall short of the decision threshold.
+
+The digit rule calls a pair *revised* if the ordered sequences of digit strings differ and *same* otherwise. It ignores changes without digits and cannot predict *different*. Frozen DeBERTa selects the relation description with the highest entailment score. Qwen receives the same definitions and answers by greedy generation. All six methods receive the same temporal inputs.
+
+### Main temporal results
+
+| Method | Macro-F1 | Revision precision | Revision recall | Numeric equivalents called same | Correct switches |
+|---|---:|---:|---:|---:|---:|
+| Digit rule | 0.376 | 0.483 | 0.291 | 0.0% | 0.0% |
+| A · Numerical | 0.713 ± 0.009 | 0.574 ± 0.025 | 0.248 ± 0.036 | 34.1% | 7.5% |
+| B · Mixed | 0.762 ± 0.028 | 0.601 ± 0.115 | 0.514 ± 0.160 | 31.0% | 20.2% |
+| C · Paired contrasts | **0.849 ± 0.012** | **0.916 ± 0.041** | 0.527 ± 0.025 | **72.6%** | **46.8%** |
+| Frozen DeBERTa | 0.175 | 0.380 | 0.553 | 0.0% | 0.0% |
+| Frozen Qwen | 0.458 | 0.407 | 0.575 | 24.1% | 8.3% |
+
+Macro-F1 averages the F1 scores of the three substantive labels, giving each class equal weight. The study reports it only when all three have reference support. An abstention on a decisive case counts as a miss. Precision divides correctly identified revisions by all revision calls. Recall divides them by the number of reference revisions. A missing denominator leaves the corresponding measure undefined. Means and sample SDs summarize defined values over seeds. Fixed methods have one result.
+
+**Most of C’s improvement came from fewer false revision calls.** Precision rose from 0.601 to 0.916, while recall increased from 0.514 to 0.527. Qwen identified 229 of 398 revisions but made 563 revision calls overall. DeBERTa identified 220 and made 579 calls. These methods found more revisions than C on average at the cost of lower precision.
+
+Model A agreed with the digit rule on 92.3% of the contrast pairs. Among the 282 material edits that preserved the digit sequence, A identified only 0.07% on average, compared with 41.4% for B and 61.1% for C. The pattern is consistent with reliance on numerical cues. Agreement alone cannot identify the internal rule a model learned.
+
+![Performance of the three temporal training conditions](outputs/diagnostics/figures/04_training_comparison.png)
+
+[All six methods](outputs/diagnostics/temporal_methods.csv) · [Per-seed denominators](outputs/diagnostics/temporal_method_runs.csv) · [Constructed test inputs](outputs/diagnostics/temporal/contrasts.csv)
+
+### Performance by change type
+
+The table reports the percentage of triplets with a correct switch, averaged over the five temporal seeds. The last column asks the easier question of whether C recognized the changed version on its own.
+
+| Change | Triplets | A switch | B switch | C switch | C revision recall |
+|---|---:|---:|---:|---:|---:|
+| Negation | 60 | 0.0% | 15.0% | 99.3% | 99.3% |
+| Geographic scope | 60 | 0.0% | 51.7% | 94.0% | 97.7% |
+| Beneficiary | 60 | 0.0% | 36.7% | 44.3% | 53.3% |
+| Strength of commitment | 60 | 0.0% | 3.3% | 34.7% | 34.7% |
+| Deadline | 60 | 46.3% | 20.3% | 34.7% | 55.0% |
+| Obligation | 42 | 0.0% | 4.8% | 3.3% | 3.3% |
+| Money | 56 | 3.9% | 3.9% | 1.1% | 7.9% |
+
+The combined numerical-equivalence measure above includes 116 money and duration restatements. Its improvement coexisted with very low sensitivity to changed amounts. On obligation, C increased the revision probability in 63.8% of triplets, yet made the correct switch in just 3.3%. Recognizing some difference in wording and assigning the expected class are separate outcomes.
+
+[Model A behaviour](outputs/diagnostics/model_A/behaviour_summary.csv) · [Model B behaviour](outputs/diagnostics/behaviour_summary.csv) · [Model C behaviour](outputs/diagnostics/model_C/behaviour_summary.csv) · [Pair-level decisions](outputs/diagnostics/temporal_method_predictions.csv)
+
+### Stability across splits and seeds
+
+| Split | Triplets | B switch | C switch | Paired C − B, percentage points | Seeds favouring C |
+|---|---:|---:|---:|---:|---:|
+| Temporal | 398 | 20.2% | 46.8% | +26.6 ± 5.9 | 5/5 |
+| Strict temporal | 398 | 21.6% | 38.5% | +16.9 ± 17.5 | 4/5 |
+| Held-out parties, pooled | 1,328 | 19.8% | 41.9% | +22.1 ± 16.0 | 4/5 |
+
+For each seed, the held-out-party score pools the six sets of predictions before calculating a rate. The comparison subtracts B’s result from C’s for that seed. The larger standard deviations on the other splits show that the gain is less stable. Five seeds measure training variability on fixed data. They do not supply five independent samples of Indian elections.
+
+### A conflicting result on earlier controls
+
+The earlier control panel contains 111 material changes, 111 same comparisons and 28 distinct actions in the temporal split. Its four change families use different wording from the new contrast panel. On this panel the ordering of B and C reverses.
+
+| Split | New contrasts, B macro-F1 | New contrasts, C macro-F1 | Earlier controls, B macro-F1 | Earlier controls, C macro-F1 |
+|---|---:|---:|---:|---:|
+| Temporal | 0.762 ± 0.028 | 0.849 ± 0.012 | **0.847 ± 0.073** | 0.716 ± 0.007 |
+| Strict temporal | 0.759 ± 0.018 | 0.797 ± 0.134 | **0.852 ± 0.096** | 0.754 ± 0.087 |
+| Held-out parties, pooled | 0.760 ± 0.016 | 0.835 ± 0.052 | **0.874 ± 0.038** | 0.758 ± 0.042 |
+
+On the earlier temporal controls, B found 56.0% of revisions compared with 26.7% for C. Both panels reuse some of the same source statements. Different wording and family composition provide a plausible explanation for the reversal. The design cannot separate their effects. The results give no basis for naming a universally best model.
+
+[Paired differences](outputs/diagnostics/paired_changes.csv) · [B metrics](outputs/diagnostics/metrics_summary.csv) · [C metrics](outputs/diagnostics/model_C/metrics_summary.csv) · [Seed plot](outputs/diagnostics/figures/06_seeds.png)
+
+## 7. Evidence from original manifestos
+
+### Three sources of evidence
+
+| Panel | Temporal result | What is still unknown |
+|---|---|---|
+| Retrieved candidates | Of 275 original pairs, rules labelled 11 same and 55 different, leaving 209 uncertain. All three MiniLM conditions matched all 66 decisive labels. | No reference revisions were available for recall. |
+| Independent search by wording | Of 55 temporal candidate pairs, 46 were uncertain. Deduplication left eight weak same pairs and zero revisions. | How often parties actually altered quantities. |
+| Language-model review | Of 38 unique pairs, 35 were decisive, comprising 25 different, seven same and three revised. | Whether independent readers would agree with those judgments. |
+
+The wording search scans consecutive elections within each party without using retrieval rank. It matches normalized repetitions or masks typed numerical quantities and checks the surrounding wording. Both statements must have positive pledge votes for a decisive label. Across all years the search yielded 240 candidate pairs, all normalized repetitions. There were 21 positive-pledge matches and 20 distinct same pairs after deduplication. No eligible quantity change emerged. This is a limit of the search strategy. Changes accompanied by other wording changes are easily missed.
+
+The six held-out-party retrieval samples contain 320 original pairs with 84 decisive weak labels and 236 uncertain cases. A separate earlier audit flagged 51 possible changes for further inspection, including 17 from 2019 to 2024. These remain uncertain. [Mined counts](outputs/diagnostics/mined_counts.csv) · [Candidate wording](outputs/diagnostics/mined_candidates.csv) · [Earlier candidate spans](outputs/expanded_evaluation/revision_candidates.csv)
+
+### Reviewed test pairs
+
+| Method | Macro-F1 on 35 decisive pairs | Revision recall |
+|---|---:|---:|
+| Digit rule | 0.224 | 2/3 |
+| A · Numerical | 0.590 ± 0.036 | 0.0% mean |
+| B · Mixed | 0.602 ± 0.044 | 6.7% mean |
+| C · Paired contrasts | 0.642 ± 0.101 | 6.7% mean |
+| Frozen DeBERTa | 0.313 | 2/3 |
+| Frozen Qwen | 0.560 | 1/3 |
+
+B and C both recognized exactly one revision at seed 21 and zero at each other seed. Both found the same CPI(M) pair. C’s revision precision was defined for only one seed. Reporting that single precision as evidence of reliability would be misleading. A difference of one pair moves single-run recall by 33.3 percentage points. [Reviewed cases](outputs/diagnostics/comparison_examples.csv) · [All decisions by seed](outputs/diagnostics/temporal_method_predictions.csv)
+
+## Worked examples
+
+### Original statements
+
+**A paraphrase recovered at rank one.** Congress 2019, p. 11 says “Application fees for government examinations and government posts will be abolished.” Congress 2024, p. 12 says “We will abolish application fees for government examinations and government posts.” The shift from passive to active voice leaves the action and target intact. All three search methods ranked the earlier statement first. The original pipeline selected it as *same*.
+
+**A change of action.** CPI(M) moved from “Passing the Rights of Transgender Persons Bill, 2014” in 2019, p. 27, to “Amend the Transgender Persons (Protection of Rights) Act, 2019” in 2024, p. 52. The reference treats passage and amendment as different stages of a recognizable policy commitment. The original model abstained. Only one seed of B and C identified the revision. The changed years would also trigger the digit rule without requiring it to interpret either action.
+
+**An ambiguous comparison.** DMK 2019, p. 62 proposed free train travel for students. DMK 2024, p. 32 proposed reinstating concessions for several groups, including students. The reference called this *revised*. Every seed of A, B and C said *different*. Both the eligible population and the benefit changed. A reader could reasonably ask whether the same policy instrument continued. The DMK tax-sharing example on pp. 27 and 29 raises a similar issue because the denominators may differ.
+
+**A detection failure before retrieval.** A BJP 2024 statement on the Uniform Civil Code (p. 57) had a 2019 counterpart (p. 37) ranked first by all three unfiltered methods. The original detector blocked the later statement. Improving the ranking alone would leave that error untouched.
+
+**A passage with two time frames.** TMC 2024, p. 62 describes the previous reach of a girls’ education scheme before proposing an annual transfer of ₹1,000. The passive-action rule labelled it a pledge. The screened temporal detector gave it a pledge probability of 0.284. A retrospective introduction and a future commitment occur in the same unit, illustrating why clause boundaries matter. This example cannot establish which words caused the score.
+
+[Search examples](outputs/diagnostics/retrieval_examples.csv) · [Detector examples](outputs/diagnostics/detector_examples.csv) · [Review notes](data/review/test_reference.csv)
+
+### Controlled edits added to original statements
+
+The following phrases were added by the experiment. **The amounts and extra promises below are synthetic.** The cited pages locate only the underlying source statements.
+
+| Source anchor | Controlled comparison | Outcome |
+|---|---|---|
+| BJP 2024, p. 52, smart grids | “Funding will total ₹1 crore.” → “Funding will total ₹10 million.” → “Funding will total ₹20 million.” | C called both alternatives same in all five seeds. It preserved equivalence but missed the doubled amount. |
+| BJP 2024, p. 15, programme expansion | “We will introduce a public review.” → “We will not introduce a public review.” | C detected the revision in 5/5 seeds. A and B detected it in 0/5. |
+| TMC 2024, p. 49, tap water | “We will provide implementation grants.” → “We will consider providing implementation grants.” | C detected the weaker commitment in 4/5 seeds. A and B missed it in all five. |
+| Congress 2024, p. 23, bail legislation | “Institutions may participate.” → “Institutions are required to participate.” | All three MiniLM conditions missed the modal change in every seed. Both frozen models called it revised. |
+
+The bail example also exposes a limitation of appending qualifiers. The new sentence may fit the original context poorly. Results describe behaviour on controlled wording and may depend on how natural the added sentence sounds. [Inputs and all model decisions](outputs/diagnostics/temporal_method_predictions.csv)
+
+## 8. Abstention and earlier comparison results
+
+### How much does a higher threshold buy?
+
+The classifier can decline to decide. Coverage is the fraction of pairs it answers. Selective agreement is the fraction of those answers that match the reference. The table pools C’s predictions for 1,222 temporal contrast pairs across five seeds. That gives 6,110 decisions on the same examples, with dependence both across seeds and within source statements.
+
+| Minimum probability | Answered | Matches | Coverage | Agreement among answers |
+|---:|---:|---:|---:|---:|
+| 0.50 | 6,110 | 5,071 | 100.0% | 83.0% |
+| 0.65 | 5,856 | 4,945 | 95.8% | 84.4% |
+| 0.90 | 5,114 | 4,412 | 83.7% | 86.3% |
+| 0.95 | 3,628 | 3,142 | 59.4% | 86.6% |
+| 0.99 | 140 | 140 | 2.3% | 100.0% |
+
+Raising the threshold from 0.65 to 0.95 discards 2,228 answers for a gain of about two percentage points in agreement. At 0.99 the classifier answers very few examples. The main experiments retain the original 0.65 cutoff. This sensitivity check gives no evidence that the probabilities are calibrated on genuine revisions or that this cutoff is optimal.
+
+![Agreement and the fraction of pairs answered as the threshold varies](outputs/diagnostics/figures/07_coverage.png)
+
+[Threshold data by method, seed and panel](outputs/diagnostics/threshold_curves.csv)
+
+### How the original run relates to this experiment
+
+The original comparison pipeline used seed 88. Screening removed 92 of 2,063 training pairs, including 78 sharing an ID, two with matching normalized text and 12 with high word-trigram overlap. The remaining 1,971 consisted of 820 same, 684 different and 467 revised pairs. All 467 revisions were constructed quantity changes. This earlier model used a different training sample from condition A.
+
+| Original evaluation | Correct | Macro-F1 | Revisions identified |
+|---|---:|---:|---:|
+| Earlier pilot | 32/37 | 0.710 | 1/4 |
+| 2019–2024 test | 30/35 | 0.592 | 0/3 |
+
+One test decision was unclear. The model recovered no reviewed test revision with overlapping evidence on both sides. An earlier mixed training experiment contained 413 quantity edits, five scope edits and one instrument change among 1,883 pairs. Its test macro-F1 was 0.586. This small change in the training mix motivated the matched experiment.
+
+A separate single-seed expanded run reached 0.844 macro-F1 on 250 constructed controls. It detected 59 of 111 revisions, including 30/30 beneficiary changes, 19/30 deadline changes, 10/30 scope changes and 0/21 changes in obligation. That breakdown explains why the new study tests each kind of change separately.
+
+**What did the highlighted words establish?** The original pipeline flagged 32 selected 2024 matches as revised. An earlier review examined 16. It judged seven revised, five same, three different and one unclear. The highlighted text supported the change in only four of the seven judged revisions. Sixteen pairs still await review. This selected sample cannot establish the precision of the full pipeline.
+
+[Original split audit](outputs/comparison/training_pairs_split_audit.csv) · [Original evaluation](outputs/comparison/evaluation.json) · [Earlier baselines](outputs/baseline_comparison/metrics.csv) · [Expanded split results](outputs/expanded_evaluation/comparison_metrics.csv) · [Evidence audit](outputs/figures/05_revision_audit.csv)
+
+## 9. Forecasting the distribution of pledge topics
+
+The forecast asks how much of a party’s next manifesto will concern each policy topic, measured as a share of its detected pledges. It does not predict whether a particular promise will return or be fulfilled.
+
+The frozen ManifestoBERTa classifier assigns one of 56 policy categories to each detected pledge. **Persistence** copies the last distribution. The trend model adds a fraction of the change between the two preceding elections, clips negative shares to zero and rescales the distribution to sum to one.
+
+`forecast = last share + α × (last share − previous share)`
+
+Error is total variation distance (TVD), half the sum of absolute differences between predicted and observed shares across all categories. Zero indicates matching distributions. A TVD of 0.186 means 18.6% of the probability mass would have to move between categories to make the distributions match.
+
+### Choosing the trend weight
+
+Four parties had the history needed to predict 2019 from 2009 and 2014. For each held-out party transition, the experiment used the other three to choose among α = 0, 0.25, 0.5 and 1. All four folds chose zero. Mean held-out TVD was 0.199 for persistence and 0.262 for the half-trend. Using all four historical checks to choose a weight for 2024 also selected zero.
+
+| Party in 2024 | Persistence TVD | Half-trend TVD |
+|---|---:|---:|
+| BJP | 0.149 | 0.195 |
+| Congress | 0.154 | 0.162 |
+| CPI(M) | 0.124 | 0.134 |
+| DMK | 0.297 | 0.362 |
+| TMC | 0.206 | 0.223 |
+| **Unweighted mean** | **0.186** | **0.215** |
+
+Persistence had the lower error for each party, yet both methods missed important changes. For DMK, 31.44% of detected 2024 pledges fell under Technology and Infrastructure. Persistence predicted 11.90% and the half-trend predicted 9.90%. Extending the earlier decline moved the prediction farther from the observed rise.
+
+![Comparison of 2024 forecast errors](outputs/figures/06_forecast.png)
+
+These are retrospective checks using the pipeline’s detected pledges and topic assignments. The historical exercise reuses the detector rather than refitting it at every election. Four historical transitions give little information for choosing a trend. The 2029 estimates are scenarios without observed outcomes.
+
+[Held-out transitions](outputs/diagnostics/forecast_holdouts.csv) · [Party examples](outputs/diagnostics/forecast_examples.csv) · [Topic-level forecasts](outputs/pledges/topic_forecasts.csv)
+
+## 10. Limitations and future work
+
+- **Reference quality.** Rules, controlled edits and language-model judgments answer different questions. None supplies an independent human estimate of accuracy on Indian pledges. A follow-up study should have independent readers judge both retrieval and revision, record disagreements and mark the words that justify each change.
+- **Selection.** Exact repeats favour lexical search. Requiring matching wording around an amount can exclude real revisions. Sample paraphrases, changed instruments, new beneficiaries and commitments with no predecessor, including pairs outside the highest search ranks.
+- **Dependence.** Hundreds of edited pairs share a much smaller number of source statements. Seeds measure training variability. More seeds cannot supply new real revisions. Future uncertainty estimates should group examples by source and party election.
+- **Coverage.** English editions cover six parties unevenly. OCR, segmentation and weak pledge detection can affect every later stage. Missing documents cannot establish that a party abandoned a policy.
+- **Generalization.** The overlap audit flags possible semantic matches left in training. A stricter rerun could remove these before fitting and evaluate entirely new change types. The results here describe the recorded screening procedure.
+
+## 11. Conclusion
+
+The clearest result is that **the choice of training examples changed which policy edits the model could distinguish**. Pairing equivalent wording with substantive changes raised the correct paired decision rate from 20.2% to 46.8%. Gains concentrated in negation and geographic scope. The same model lost ground on the older controls and often missed monetary and obligation changes.
+
+For original manifestos, search frequently found a plausible predecessor, but the comparison stage could still discard it or misread the change. Only three reviewed revisions were available. These results support using the pipeline to find candidates for inspection. They leave open whether paired training improves detection of real policy revisions.
+
+For topic forecasts, the simple carry-forward baseline beat extrapolation for all five parties in 2024. The DMK example shows why even that baseline can miss a major change in emphasis.
+
+[Reproduction guide](EXPERIMENTS.md) · [Research and model references](REFERENCES.md) · [Generated results](outputs/diagnostics/RESULTS.md)

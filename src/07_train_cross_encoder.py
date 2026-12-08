@@ -13,9 +13,13 @@ from transformers import AutoModelForSequenceClassification, AutoTokenizer
 from weak_pairs import training_examples
 
 
-def run(base, checkpoint, examples=None, output=OUT / "training_pairs.csv", holdout=None):
-    torch.manual_seed(88)
-    np.random.seed(88)
+EPOCHS = 5
+
+
+def run(base, checkpoint, examples=None, output=OUT / "training_pairs.csv", holdout=None, seed=88):
+    random.seed(seed)
+    torch.manual_seed(seed)
+    np.random.seed(seed)
     torch.set_num_threads(4)
     if examples is None:
         statements = {r["statement_id"]: r for r in read(DATA / "quasi_sentences.csv")}
@@ -53,10 +57,10 @@ def run(base, checkpoint, examples=None, output=OUT / "training_pairs.csv", hold
         device=device,
     )
     loss_fn = torch.nn.CrossEntropyLoss(weight=weights)
-    epochs = 5
+    epochs = EPOCHS
     for epoch in range(epochs):
         epoch_loss = 0.0
-        random.Random(88 + epoch).shuffle(training_pairs)
+        random.Random(seed + epoch).shuffle(training_pairs)
         for start in range(0, len(training_pairs), 16):
             sample = training_pairs[start : start + 16]
             logits = batch_outputs(
@@ -82,9 +86,11 @@ def run(base, checkpoint, examples=None, output=OUT / "training_pairs.csv", hold
         )
     model.config.id2label = dict(enumerate(LABELS))
     model.config.label2id = {s: i for i, s in enumerate(LABELS)}
-    model.save_pretrained(checkpoint)
-    tokenizer.save_pretrained(checkpoint)
-    print("Saved fine-tuned model to", checkpoint)
+    if checkpoint is not None:
+        model.save_pretrained(checkpoint)
+        tokenizer.save_pretrained(checkpoint)
+        print("Saved fine-tuned model to", checkpoint)
+    return model.eval(), tokenizer
 
 
 if __name__ == "__main__":

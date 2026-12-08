@@ -1,0 +1,9 @@
+{
+  "inputs": "d977f24838124f2de34290ad08da4fb1b1bd4190c658a8314ca6b1b2708871de",
+  "seed": 99,
+  "fold": "lopo_TMC/C",
+  "epochs": 5,
+  "threshold": 0.65,
+  "predictions": 871,
+  "sha256": "6463cf65fb935da25f1c57931473d0a9a280eae90cd7dc984cff869cb016dfae"
+}
